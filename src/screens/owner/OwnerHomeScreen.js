@@ -1,32 +1,44 @@
-import COLORS from "@/src/theme/colors";
 import { Ionicons } from "@expo/vector-icons";
 import * as DocumentPicker from "expo-document-picker";
-import * as FileSystem from "expo-file-system/legacy";
+import * as FileSystem from "expo-file-system";
+
+
 import { useEffect, useRef, useState } from "react";
 import {
-    Animated,
-    Dimensions,
-    Image,
-    KeyboardAvoidingView,
-    Linking,
-    Modal,
-    Platform,
-    ScrollView,
-    StyleSheet,
-    Text,
-    TextInput,
-    TouchableOpacity,
-    View,
+  Animated,
+  Dimensions,
+  Image,
+  KeyboardAvoidingView,
+  Linking,
+  Modal,
+  Platform,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View,
 } from "react-native";
 import { PinchGestureHandler, State } from "react-native-gesture-handler";
 import { WebView } from "react-native-webview";
 
 const CARD_HEIGHT = 560;
 
-export default function OwnerHomeScreen() {
+export default function BuildingScreen({ route }) {
+const { email } = route.params;
+const [response_data, setResponseData] = useState(null);  
+const ownerName = response_data?.owner?.name;
+const ownerEmail = response_data?.owner?.email;
+const floorsData = response_data?.building_layout;
+const roomsData = response_data?.building_layout?.flatMap(floor => floor.rooms);
+const bedsData = response_data?.building_layout?.flatMap(floor =>
+  floor.rooms.map(room => room.beds)
+);
+  // const [ownerData, setOwnerData] = useState(null);
+  // const { email } = useLocalSearchParams();
   const width = Dimensions.get("window").width;
   const SIDEBAR_WIDTH = 64;
-  const CONTENT_GAP = 4;
+  const CONTENT_GAP = 12;
   const CONTAINER_PADDING = 16;
   const availableWidth = Math.max(
     320,
@@ -46,7 +58,7 @@ export default function OwnerHomeScreen() {
   const [selectedRoom, setSelectedRoom] = useState(null);
   const [tenantName, setTenantName] = useState("");
   const [contactNumber, setContactNumber] = useState("");
-  const [email, setEmail] = useState("");
+  const [tenantEmail, setTenantEmail] = useState("");
   const [bedNumber, setBedNumber] = useState(1);
   const [monthlyRent, setMonthlyRent] = useState("");
   const [checkIn, setCheckIn] = useState("");
@@ -91,10 +103,42 @@ export default function OwnerHomeScreen() {
       ]),
     ).start();
   }, [floorPulse]);
+
   const [touchedName, setTouchedName] = useState(false);
   const [touchedPhone, setTouchedPhone] = useState(false);
   const [touchedEmail, setTouchedEmail] = useState(false);
   const [touchedRent, setTouchedRent] = useState(false);
+  const [dashboardData, setDashboardData] = useState(null);
+  // useEffect(() => {
+  //   response_data();
+  // }, []);
+
+  // const loadOwnerData = async () => {
+  //   try {
+  //     const data = await AsyncStorage.getItem("ownerData");
+
+  //     if (data) {
+  //       const parsed = JSON.parse(data);
+  //       console.log("Local Registration Data:", parsed);
+  //       setOwnerData(parsed);
+  //     }
+  //   } catch (err) {
+  //     console.log("AsyncStorage Error:", err);
+  //   }
+  // };
+
+  useEffect(() => {
+  if (!email) return;
+
+  fetch(`http://192.168.1.20:8000/owner/hosteldetails/${encodeURIComponent(email)}/`)
+    .then((res) => res.json())
+    .then((data) => {
+      console.log("API Response:", data);
+      setResponseData(data);
+    })
+    .catch((err) => console.log("Fetch Error:", err));
+}, [email]);
+
   useEffect(() => {
     if (!modalVisible) {
       setIdProofFile("");
@@ -112,6 +156,24 @@ export default function OwnerHomeScreen() {
     const floorNumber = i + 1;
     return { floor: `Floor ${floorNumber}`, rooms: makeRooms(floorNumber) };
   });
+
+  // const dynamicFloors =
+  // response_data?.building_layout?.map((f) => ({
+  //   floor: `Floor ${f.floorNo}`,
+  //   rooms: f.rooms.map(
+  //     (r) => `${f.floorNo}${String(r.roomNo).padStart(2, "0")}`
+  //   ),
+  // })) || floors;
+  const dynamicFloors = response_data?.building_layout
+  ? response_data.building_layout.map((f) => ({
+      floor: `Floor ${f.floorNo}`,
+      rooms: f.rooms.map((r) => ({
+        roomLabel: `${f.floorNo}${String(r.roomNo).padStart(2, "0")}`,
+        beds: r.beds,
+      })),
+    }))
+  : [];
+
   const isOccupied = (floorLabel, room) => {
     const key = `${floorLabel}-${room}`;
     const count = bedCounts[key] ?? 0;
@@ -121,13 +183,12 @@ export default function OwnerHomeScreen() {
     bedCounts[`${floorLabel}-${room}`] ?? 0;
   const getTileColor = (floorLabel, room) => {
     const c = getCount(floorLabel, room);
-    if (filterMode === "occupied")
-      return c >= 4 ? COLORS.SUCCESS : COLORS.WARNING;
-    if (filterMode === "empty" && c === 0) return COLORS.ERROR;
-    if (filterMode === null && c === 0) return COLORS.PRIMARY_LIGHT;
-    if (c === 0) return COLORS.ERROR;
-    if (c >= 4) return COLORS.SUCCESS;
-    return COLORS.WARNING;
+    if (filterMode === "occupied") return c >= 4 ? "#2ECC71" : "#F1C40F";
+    if (filterMode === "empty" && c === 0) return "#E74C3C";
+    if (filterMode === null && c === 0) return "#C9A0DC";
+    if (c === 0) return "#E74C3C";
+    if (c >= 4) return "#2ECC71";
+    return "#F1C40F";
   };
   const snap = cardWidth + SPACING;
   const handleSelectFloor = (idx) => {
@@ -147,8 +208,9 @@ export default function OwnerHomeScreen() {
     sidebarRef.current?.scrollTo({ y: offset, animated: true });
   }, [activeIndex]);
   const idxToOffset = (idx, h, g) => idx * (h + g);
-  const totalRooms = floors.reduce((sum, f) => sum + f.rooms.length, 0);
-  const occupiedRooms = floors.reduce(
+
+  const totalRooms = dynamicFloors.reduce((sum, f) => sum + f.rooms.length, 0);
+  const occupiedRooms = dynamicFloors.reduce(
     (sum, f) => sum + f.rooms.filter((r) => isOccupied(f.floor, r)).length,
     0,
   );
@@ -160,7 +222,7 @@ export default function OwnerHomeScreen() {
     setBedNumber(Math.min(4, current + 1));
     setTenantName("");
     setContactNumber("");
-    setEmail("");
+    setTenantEmail("");
     setMonthlyRent("");
     setCheckIn("");
     setCheckOut("");
@@ -238,44 +300,57 @@ export default function OwnerHomeScreen() {
       return { ...prev, [key]: next };
     });
   };
+  const getTotalBeds = (floorLabel, roomLabel) => {
+  const floor = dynamicFloors.find((f) => f.floor === floorLabel);
+  const room = floor?.rooms.find((r) => r.roomLabel === roomLabel);
+  return room?.beds ?? 0;
+};
 
-  const handleViewId = async (uri) => {
-    if (!uri) return;
-    setPreviewUri(uri);
-    setPreviewScale(1);
+const saveTenant = async () => {
+  try {
+    const formData = new FormData();
 
-    const isPdf =
-      uri.toLowerCase().endsWith(".pdf") || uri.startsWith("content://");
-    const isRemote = /^https?:/i.test(uri);
+    formData.append("name", tenantName);
+    formData.append("phone", contactNumber);
+    formData.append("email", tenantEmail);
+    formData.append("bed", bedNumber);
+    formData.append("rent", monthlyRent);
+    formData.append("checkIn", checkIn);
+    formData.append("checkOut", checkOut);
 
-    if (isPdf && !isRemote) {
-      try {
-        const base64 = await FileSystem.readAsStringAsync(uri, {
-          encoding: "base64",
-        });
-        const html = `
-          <!DOCTYPE html>
-          <html><head><meta name="viewport" content="width=device-width, initial-scale=1"/></head>
-          <body style="margin:0;padding:0;background:${COLORS.BACKGROUND};">
-            <embed src="data:application/pdf;base64,${base64}" type="application/pdf" style="width:100%;height:100vh;" />
-          </body></html>`;
-        setIdPreviewHtml(html);
-      } catch (err) {
-        console.log("PDF read error:", err);
-        setIdPreviewHtml("");
-      }
-    } else {
-      setIdPreviewHtml("");
+    if (idProofUri) {
+      formData.append("idUri", {
+        uri: idProofUri,
+        name: "idproof.jpg",
+        type: "image/jpeg",
+      });
     }
-    setIdPreviewVisible(true);
-  };
 
+    const response = await fetch(
+      "http://192.168.1.20:8000/owner/tenentbeds/",
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "multipart/form-data",
+        },
+        body: formData,
+      }
+    );
+
+    const data = await response.json();
+    console.log("Tenant saved:", data);
+
+  } catch (error) {
+    console.log("Error saving tenant:", error);
+  }
+};
   return (
     <ScrollView style={styles.container} keyboardShouldPersistTaps="always">
       {/* Header */}
-      <Text style={styles.header}>Ganesh</Text>
-      <Text style={styles.subHeader}>Welcome back, Krishna</Text>
+      <Text style={styles.header}>{dashboardData?.name}</Text>
 
+      <Text>{dashboardData?.email}</Text>
+      <Text style={styles.welcome}>Hello {ownerName}</Text>
       {/* Stats Section */}
       <View style={styles.statsContainer}>
         <TouchableOpacity
@@ -321,15 +396,11 @@ export default function OwnerHomeScreen() {
       <View style={styles.sectionHeader}>
         <Text style={styles.sectionTitle}>Building View</Text>
         <View style={[styles.legendRow, { marginTop: 0 }]}>
-          <View
-            style={[styles.legendDot, { backgroundColor: COLORS.SUCCESS }]}
-          />
+          <View style={[styles.legendDot, { backgroundColor: "#2ECC71" }]} />
           <Text style={styles.legendText}>Full</Text>
-          <View
-            style={[styles.legendDot, { backgroundColor: COLORS.WARNING }]}
-          />
+          <View style={[styles.legendDot, { backgroundColor: "#F1C40F" }]} />
           <Text style={styles.legendText}>Partial</Text>
-          <View style={[styles.legendDot, { backgroundColor: COLORS.ERROR }]} />
+          <View style={[styles.legendDot, { backgroundColor: "#E74C3C" }]} />
           <Text style={styles.legendText}>Empty</Text>
         </View>
       </View>
@@ -342,7 +413,7 @@ export default function OwnerHomeScreen() {
             contentContainerStyle={styles.sidebarScrollContent}
             showsVerticalScrollIndicator
           >
-            {floors.map((f, idx) => (
+            {dynamicFloors.map((f, idx) => (
               <TouchableOpacity
                 key={idx}
                 style={[
@@ -377,7 +448,7 @@ export default function OwnerHomeScreen() {
             const idx = Math.max(
               0,
               Math.min(
-                floors.length - 1,
+                dynamicFloors.length - 1,
                 Math.round(x / (cardWidth + SPACING)),
               ),
             );
@@ -391,20 +462,20 @@ export default function OwnerHomeScreen() {
             const idx = Math.max(
               0,
               Math.min(
-                floors.length - 1,
+                dynamicFloors.length - 1,
                 Math.round((x - SPACING) / (cardWidth + SPACING)),
               ),
             );
             setActiveIndex(idx);
           }}
         >
-          {floors.map((item, index) => (
+          {dynamicFloors.map((item, index) => (
             <View
               style={[
                 styles.card,
                 {
                   width: cardWidth,
-                  marginRight: index === floors.length - 1 ? 0 : SPACING,
+                  marginRight: index === dynamicFloors.length - 1 ? 0 : SPACING,
                   height: CARD_HEIGHT,
                 },
               ]}
@@ -420,10 +491,10 @@ export default function OwnerHomeScreen() {
                   styles.floorTitle,
                   { opacity: floorPulse, transform: [{ scale: floorScale }] },
                   activeIndex === index && {
-                    color: COLORS.PRIMARY,
-                    backgroundColor: COLORS.BLUE_LIGHT,
+                    color: "#0a7ea4",
+                    backgroundColor: "#E6F7ED",
                     borderWidth: 1,
-                    borderColor: COLORS.PRIMARY,
+                    borderColor: "#0a7ea4",
                     paddingHorizontal: 10,
                     paddingVertical: 4,
                     borderRadius: 10,
@@ -441,6 +512,22 @@ export default function OwnerHomeScreen() {
               >
                 <View style={styles.roomGrid}>
                   {(filterMode === "occupied"
+  ? item.rooms.filter((r) => isOccupied(item.floor, r.roomLabel))
+  : filterMode === "empty"
+    ? item.rooms.filter((r) => getCount(item.floor, r.roomLabel) < 4)
+    : item.rooms
+).map((room, i) => (
+  <TouchableOpacity
+    key={room.roomLabel}
+    style={[
+      styles.roomBox,
+      {
+        backgroundColor: getTileColor(item.floor, room.roomLabel),
+      },
+    ]}
+    onPress={() => openTenantModal(item.floor, room.roomLabel)}
+  >
+                  {/* {(filterMode === "occupied"
                     ? item.rooms.filter((r) => isOccupied(item.floor, r))
                     : filterMode === "empty"
                       ? item.rooms.filter((r) => getCount(item.floor, r) < 4)
@@ -455,31 +542,34 @@ export default function OwnerHomeScreen() {
                         },
                       ]}
                       onPress={() => openTenantModal(item.floor, room)}
-                    >
+                    > */}
                       {(() => {
                         const tileColor = getTileColor(item.floor, room);
-                        const tColor = COLORS.WHITE;
-                        return (
-                          <>
-                            <Text
-                              style={[styles.roomNumber, { color: tColor }]}
-                            >
-                              {room}
-                            </Text>
-                            <Text style={[styles.roomText, { color: tColor }]}>
-                              {getCount(item.floor, room)}/4 beds
-                            </Text>
-                          </>
-                        );
-                      })()}
-                      <View style={styles.controlsRow}>
-                        <TouchableOpacity
-                          style={styles.controlBtn}
-                          onPress={() => openTenantModal(item.floor, room)}
-                        >
-                          <Text style={styles.controlText}>+</Text>
-                        </TouchableOpacity>
-                      </View>
+                        const tColor =
+                          tileColor === "#2ECC71" || tileColor === "#E74C3C"
+                            ? "#FFFFFF"
+                            : "#1F2937";
+                       return (
+  <>
+    <Text style={[styles.roomNumber, { color: tColor }]}>
+  {room.roomLabel}
+</Text>
+
+<Text style={[styles.roomText, { color: tColor }]}>
+  {getCount(item.floor, room.roomLabel)}/{room.beds} beds
+</Text>
+  </>
+);
+})()}
+
+<View style={styles.controlsRow}>
+  <TouchableOpacity
+    style={styles.controlBtn}
+    onPress={() => openTenantModal(item.floor, room.roomLabel)}
+  >
+    <Text style={styles.controlText}>+</Text>
+  </TouchableOpacity>
+</View>
                     </TouchableOpacity>
                   ))}
                 </View>
@@ -502,7 +592,7 @@ export default function OwnerHomeScreen() {
                 <View
                   style={[
                     styles.modalHeaderRow,
-                    { backgroundColor: COLORS.WHITE, position: "relative" },
+                    { backgroundColor: "#FFFFFF", position: "relative" },
                   ]}
                 >
                   <Text style={styles.modalTitle}>
@@ -519,19 +609,17 @@ export default function OwnerHomeScreen() {
                   <View style={styles.modalStatBlock}>
                     <Text style={styles.modalStatLabel}>Occupancy</Text>
                     <Text style={styles.modalStatValue}>
-                      {getCount(selectedFloor ?? "", selectedRoom ?? "")}/4
-                    </Text>
+{getCount(selectedFloor ?? "", selectedRoom ?? "")}/
+{getTotalBeds(selectedFloor ?? "", selectedRoom ?? "")}                    </Text>
                   </View>
                   <View style={styles.modalStatBlock}>
                     <Text style={styles.modalStatLabel}>Available</Text>
-                    <Text
-                      style={[styles.modalStatValue, { color: COLORS.SUCCESS }]}
-                    >
+                    <Text style={[styles.modalStatValue, { color: "#2ECC71" }]}>
                       {Math.max(
-                        0,
-                        4 - getCount(selectedFloor ?? "", selectedRoom ?? ""),
-                      )}{" "}
-                      beds
+  0,
+  getTotalBeds(selectedFloor ?? "", selectedRoom ?? "") -
+  getCount(selectedFloor ?? "", selectedRoom ?? "")
+)} beds
                     </Text>
                   </View>
                 </View>
@@ -557,7 +645,7 @@ export default function OwnerHomeScreen() {
                             : "chevron-down-outline"
                         }
                         size={20}
-                        color={COLORS.TEXT_PRIMARY}
+                        color="#111"
                       />
                     </TouchableOpacity>
                   </View>
@@ -630,7 +718,7 @@ export default function OwnerHomeScreen() {
                                     <Ionicons
                                       name="call-outline"
                                       size={14}
-                                      color={COLORS.SUCCESS}
+                                      color="#2ECC71"
                                     />
                                     <Text
                                       style={[
@@ -647,7 +735,7 @@ export default function OwnerHomeScreen() {
                                       <Text
                                         style={[
                                           styles.tenantMeta,
-                                          { color: COLORS.PRIMARY },
+                                          { color: "#0a7ea4" },
                                         ]}
                                       >
                                         ₹
@@ -886,7 +974,7 @@ export default function OwnerHomeScreen() {
                                       <Ionicons
                                         name="calendar-outline"
                                         size={14}
-                                        color={COLORS.TEXT_SECONDARY}
+                                        color="#555"
                                       />
                                       <Text
                                         style={[
@@ -909,7 +997,7 @@ export default function OwnerHomeScreen() {
                                       <Ionicons
                                         name="calendar-outline"
                                         size={14}
-                                        color={COLORS.TEXT_SECONDARY}
+                                        color="#555"
                                       />
                                       <Text
                                         style={[
@@ -1044,7 +1132,11 @@ export default function OwnerHomeScreen() {
                                     onPress={async () => {
                                       const uri =
                                         rowEditValues[idx]?.idUri ?? t.idUri;
-                                      handleViewId(uri);
+                                      if (uri) {
+                                        setIdPreviewVisible(true);
+                                        setPreviewUri(uri);
+                                        setShowBottomViewId(false);
+                                      }
                                     }}
                                   >
                                     <Text style={styles.viewBtnText}>ID</Text>
@@ -1174,8 +1266,8 @@ export default function OwnerHomeScreen() {
                                         style={[
                                           styles.smallBtn,
                                           {
-                                            backgroundColor: COLORS.BORDER,
-                                            borderColor: COLORS.BORDER,
+                                            backgroundColor: "#E5E7EB",
+                                            borderColor: "#E5E7EB",
                                             flex: 1,
                                           },
                                         ]}
@@ -1187,7 +1279,7 @@ export default function OwnerHomeScreen() {
                                         <Text
                                           style={[
                                             styles.smallBtnText,
-                                            { color: COLORS.TEXT_PRIMARY },
+                                            { color: "#374151" },
                                           ]}
                                         >
                                           Cancel
@@ -1210,7 +1302,7 @@ export default function OwnerHomeScreen() {
                                         <Ionicons
                                           name="trash-outline"
                                           size={20}
-                                          color={COLORS.ERROR}
+                                          color="#E74C3C"
                                         />
                                       </TouchableOpacity>
                                     </View>
@@ -1264,7 +1356,7 @@ export default function OwnerHomeScreen() {
                                   <Ionicons
                                     name="trash-outline"
                                     size={22}
-                                    color={COLORS.ERROR}
+                                    color="#E74C3C"
                                   />
                                 </TouchableOpacity>
                               </>
@@ -1331,9 +1423,9 @@ export default function OwnerHomeScreen() {
                 <View style={styles.modalRow}>
                   <Text style={styles.modalLabel}>Email</Text>
                   <TextInput
-                    value={email}
-                    onChangeText={(t) => setEmail(t.trim())}
-                    onBlur={() => setTouchedEmail(!isValidEmail(email))}
+                    value={tenantEmail}
+                    onChangeText={(t) => setTenantEmail(t.trim())}
+                    onBlur={() => setTouchedEmail(!isValidEmail(tenantEmail))}
                     style={[
                       styles.input,
                       touchedEmail &&
@@ -1398,7 +1490,7 @@ export default function OwnerHomeScreen() {
                             const html = `
                           <!DOCTYPE html>
                           <html><head><meta name="viewport" content="width=device-width, initial-scale=1"/></head>
-                          <body style="margin:0;padding:0;background:${COLORS.BACKGROUND};">
+                          <body style="margin:0;padding:0;background:#F9FAFB;">
                             <embed src="data:application/pdf;base64,${base64}" type="application/pdf" style="width:100%;height:100vh;" />
                           </body></html>`;
                             setIdPreviewHtml(html);
@@ -1436,7 +1528,7 @@ export default function OwnerHomeScreen() {
                             const html = `
                           <!DOCTYPE html>
                           <html><head><meta name="viewport" content="width=device-width, initial-scale=1"/></head>
-                          <body style="margin:0;padding:0;background:${COLORS.BACKGROUND};">
+                          <body style="margin:0;padding:0;background:#F9FAFB;">
                             <embed src="data:application/pdf;base64,${base64}" type="application/pdf" style="width:100%;height:100vh;" />
                           </body></html>`;
                             setIdPreviewHtml(html);
@@ -1458,7 +1550,21 @@ export default function OwnerHomeScreen() {
                       style={styles.viewBtn}
                       onPress={async () => {
                         const targetUri = idOpenUri || idProofUri;
-                        handleViewId(targetUri);
+                        const lower = (targetUri || "").toLowerCase();
+                        if (
+                          lower.endsWith(".pdf") ||
+                          targetUri.startsWith("content://")
+                        ) {
+                          try {
+                            await Linking.openURL(targetUri);
+                          } catch (_) {
+                            setIdPreviewVisible(true);
+                            setPreviewUri(targetUri);
+                          }
+                        } else {
+                          setIdPreviewVisible(true);
+                          setPreviewUri(targetUri);
+                        }
                       }}
                     >
                       <Text style={styles.viewBtnText}>View ID</Text>
@@ -1467,38 +1573,42 @@ export default function OwnerHomeScreen() {
                 </View>
                 <View style={styles.modalRow}>
                   <Text style={styles.modalLabel}>Select Bed</Text>
-                  <View style={styles.bedPickerRow}>
-                    {(() => {
-                      const occ = (
-                        tenants[`${selectedFloor}-${selectedRoom}`] ?? []
-                      ).map((x) => x.bed);
-                      return [1, 2, 3, 4].map((b) => {
-                        const isOcc = occ.includes(b);
-                        return (
-                          <TouchableOpacity
-                            key={b}
-                            style={[
-                              styles.bedBtn,
-                              bedNumber === b && styles.bedBtnActive,
-                              isOcc && styles.bedBtnOccupied,
-                            ]}
-                            onPress={() => setBedNumber(b)}
-                            disabled={isOcc}
-                          >
-                            <Text
-                              style={[
-                                styles.bedBtnText,
-                                bedNumber === b && styles.bedBtnTextActive,
-                                isOcc && styles.bedBtnTextOccupied,
-                              ]}
-                            >
-                              {isOcc ? "✓" : b}
-                            </Text>
-                          </TouchableOpacity>
-                        );
-                      });
-                    })()}
-                  </View>
+<View style={styles.bedPickerRow}>
+  {(() => {
+    const occ = (
+      tenants[`${selectedFloor}-${selectedRoom}`] ?? []
+    ).map((x) => x.bed);
+
+    const totalBeds = getTotalBeds(selectedFloor, selectedRoom);
+
+    return Array.from({ length: totalBeds }, (_, i) => i + 1).map((b) => {
+      const isOcc = occ.includes(b);
+
+      return (
+        <TouchableOpacity
+          key={b}
+          style={[
+            styles.bedBtn,
+            bedNumber === b && styles.bedBtnActive,
+            isOcc && styles.bedBtnOccupied,
+          ]}
+          onPress={() => setBedNumber(b)}
+          disabled={isOcc}
+        >
+          <Text
+            style={[
+              styles.bedBtnText,
+              bedNumber === b && styles.bedBtnTextActive,
+              isOcc && styles.bedBtnTextOccupied,
+            ]}
+          >
+            {isOcc ? "✓" : b}
+          </Text>
+        </TouchableOpacity>
+      );
+    });
+  })()}
+</View>
                 </View>
                 <View style={styles.modalRow}>
                   <Text style={styles.modalLabel}>Monthly Rent</Text>
@@ -1530,7 +1640,7 @@ export default function OwnerHomeScreen() {
                     value={checkIn}
                     onChangeText={(t) => setCheckIn(t.replace(/[^\d/-]/g, ""))}
                     style={styles.input}
-                    placeholder="DD/MM/YY "
+                    placeholder="yyyy-mm-dd "
                     keyboardType="default"
                     autoCorrect={false}
                     autoComplete="off"
@@ -1552,13 +1662,19 @@ export default function OwnerHomeScreen() {
                     importantForAutofill="no"
                   />
                 </View>
-                <TouchableOpacity
+                {/* <TouchableOpacity
                   style={[styles.addBtn, !isFormValid() && { opacity: 0.5 }]}
                   onPressIn={addTenant}
                   disabled={!isFormValid()}
                 >
                   <Text style={styles.addBtnText}>Add Tenant</Text>
-                </TouchableOpacity>
+                </TouchableOpacity> */}
+                <TouchableOpacity
+                style={[styles.addBtn, !isFormValid() && { opacity: 0.5 }]}
+                   onPress={saveTenant}
+                   >
+                <Text>Add Tenant</Text>
+               </TouchableOpacity>
               </ScrollView>
             </View>
           </KeyboardAvoidingView>
@@ -1614,16 +1730,7 @@ export default function OwnerHomeScreen() {
               >
                 {previewUri ? (
                   previewUri.toLowerCase().endsWith(".pdf") ? (
-                    idPreviewHtml ? (
-                      <WebView
-                        source={{ html: idPreviewHtml }}
-                        style={{
-                          width: "100%",
-                          height: Math.round(360 * previewScale),
-                        }}
-                        originWhitelist={["*"]}
-                      />
-                    ) : Platform.OS === "android" ? (
+                    Platform.OS === "android" ? (
                       /^https?:/i.test(previewUri) ? (
                         <WebView
                           source={{
@@ -1661,6 +1768,15 @@ export default function OwnerHomeScreen() {
                           </TouchableOpacity>
                         </View>
                       )
+                    ) : idPreviewHtml ? (
+                      <WebView
+                        source={{ html: idPreviewHtml }}
+                        style={{
+                          width: "100%",
+                          height: Math.round(360 * previewScale),
+                        }}
+                        originWhitelist={["*"]}
+                      />
                     ) : (
                       <WebView
                         source={{ uri: previewUri }}
@@ -1678,7 +1794,7 @@ export default function OwnerHomeScreen() {
                         width: "100%",
                         height: Math.round(360 * previewScale),
                         borderRadius: 12,
-                        backgroundColor: COLORS.BACKGROUND,
+                        backgroundColor: "#F9FAFB",
                       }}
                       resizeMode="contain"
                     />
@@ -1697,13 +1813,14 @@ export default function OwnerHomeScreen() {
 
 const styles = StyleSheet.create({
   container: {
+    
     flex: 1,
-    backgroundColor: COLORS.WHITE,
+    backgroundColor: "#f3efef",
     padding: 16,
   },
   contentRow: {
     flexDirection: "row",
-    gap: 4,
+    gap: 12,
     marginTop: 16,
   },
   sidebar: {
@@ -1711,8 +1828,8 @@ const styles = StyleSheet.create({
     height: CARD_HEIGHT,
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: COLORS.BORDER,
-    backgroundColor: COLORS.WHITE,
+    borderColor: "#eee",
+    backgroundColor: "#fff",
     padding: 8,
     alignItems: "center",
     gap: 8,
@@ -1728,25 +1845,25 @@ const styles = StyleSheet.create({
     width: "100%",
     paddingVertical: 10,
     borderRadius: 8,
-    backgroundColor: COLORS.BACKGROUND,
+    backgroundColor: "#f2f2f2",
     alignItems: "center",
   },
   sideButtonActive: {
-    backgroundColor: COLORS.PRIMARY,
+    backgroundColor: "#0a7ea4",
   },
   sideButtonText: {
     fontSize: 14,
-    color: COLORS.TEXT_PRIMARY,
+    color: "#333",
     fontWeight: "600",
   },
   sideButtonTextActive: {
-    color: COLORS.WHITE,
+    color: "#fff",
   },
   sideBarProgress: {
     width: "100%",
     height: 6,
     borderRadius: 3,
-    backgroundColor: COLORS.BORDER,
+    backgroundColor: "#E5E7EB",
     marginTop: 6,
     overflow: "hidden",
   },
@@ -1766,9 +1883,9 @@ const styles = StyleSheet.create({
   card: {
     padding: 16,
     borderRadius: 16,
-    backgroundColor: COLORS.WHITE,
+    backgroundColor: "#FFFFFF",
     borderWidth: 1,
-    borderColor: COLORS.BORDER,
+    borderColor: "#eee",
     elevation: 2,
     shadowColor: "#000",
     shadowOpacity: 0.08,
@@ -1780,14 +1897,16 @@ const styles = StyleSheet.create({
   },
 
   header: {
-    fontSize: 22,
-    fontWeight: "bold",
-    marginTop: 28,
+    fontSize: 62,
+    fontWeight: 600,
+    marginTop: 20,
   },
 
   subHeader: {
-    color: COLORS.TEXT_SECONDARY,
+    fontSize: 62,
+    color: "gray",
     marginBottom: 20,
+
   },
 
   statsContainer: {
@@ -1804,7 +1923,7 @@ const styles = StyleSheet.create({
   },
   statBoxSelected: {
     borderWidth: 2,
-    borderColor: COLORS.PRIMARY,
+    borderColor: "#0a7ea4",
   },
 
   statNumber: {
@@ -1814,7 +1933,7 @@ const styles = StyleSheet.create({
 
   statLabel: {
     fontSize: 12,
-    color: COLORS.TEXT_SECONDARY,
+    color: "gray",
   },
 
   sectionTitle: {
@@ -1827,7 +1946,7 @@ const styles = StyleSheet.create({
     marginTop: 0,
     marginBottom: 8,
     fontWeight: "700",
-    color: COLORS.TEXT_PRIMARY,
+    color: "#222",
     fontSize: 16,
     textAlign: "center",
   },
@@ -1844,7 +1963,7 @@ const styles = StyleSheet.create({
   },
   legendText: {
     fontSize: 12,
-    color: COLORS.TEXT_SECONDARY,
+    color: "#666",
     marginRight: 12,
   },
 
@@ -1863,18 +1982,18 @@ const styles = StyleSheet.create({
   },
 
   roomNumber: {
-    color: COLORS.WHITE,
+    color: "#fff",
     fontWeight: "bold",
     fontSize: 15,
   },
 
   roomText: {
-    color: COLORS.WHITE,
+    color: "#fff",
     fontSize: 11,
   },
 
   plus: {
-    color: COLORS.WHITE,
+    color: "#fff",
     fontSize: 16,
     marginTop: 5,
   },
@@ -1884,15 +2003,15 @@ const styles = StyleSheet.create({
     marginTop: 8,
   },
   controlBtn: {
-    backgroundColor: COLORS.WHITE,
+    backgroundColor: "#ffffff",
     borderWidth: 1,
-    borderColor: COLORS.BORDER,
+    borderColor: "#ddd",
     borderRadius: 10,
     paddingHorizontal: 10,
     paddingVertical: 4,
   },
   controlText: {
-    color: COLORS.TEXT_PRIMARY,
+    color: "#333",
     fontWeight: "700",
   },
   modalOverlay: {
@@ -1905,11 +2024,11 @@ const styles = StyleSheet.create({
   modalCard: {
     width: "100%",
     height: "100%",
-    backgroundColor: COLORS.WHITE,
+    backgroundColor: "#FFFFFF",
     borderRadius: 0,
     padding: 16,
     borderWidth: 1,
-    borderColor: COLORS.BORDER,
+    borderColor: "#ddd",
   },
   modalContentScroll: {
     flex: 1,
@@ -1917,11 +2036,11 @@ const styles = StyleSheet.create({
   previewCard: {
     width: "100%",
     maxWidth: 420,
-    backgroundColor: COLORS.WHITE,
+    backgroundColor: "#FFFFFF",
     borderRadius: 16,
     padding: 16,
     borderWidth: 1,
-    borderColor: COLORS.BORDER,
+    borderColor: "#ddd",
     position: "relative",
   },
   previewOverlay: {
@@ -1935,13 +2054,13 @@ const styles = StyleSheet.create({
     width: "100%",
     height: 360,
     borderRadius: 12,
-    backgroundColor: COLORS.BACKGROUND,
+    backgroundColor: "#F9FAFB",
   },
   previewWebView: {
     width: "100%",
     height: 360,
     borderRadius: 12,
-    backgroundColor: COLORS.BACKGROUND,
+    backgroundColor: "#F9FAFB",
   },
   headerActions: {
     flexDirection: "row",
@@ -1951,7 +2070,7 @@ const styles = StyleSheet.create({
     height: 360,
     overflow: "hidden",
     borderRadius: 12,
-    backgroundColor: COLORS.BACKGROUND,
+    backgroundColor: "#F9FAFB",
   },
   previewZoom: {},
   modalHeaderRow: {
@@ -1979,46 +2098,46 @@ const styles = StyleSheet.create({
   },
   modalLabel: {
     fontSize: 12,
-    color: COLORS.TEXT_SECONDARY,
+    color: "#555",
     marginBottom: 6,
   },
   input: {
     borderWidth: 1,
-    borderColor: COLORS.BORDER,
+    borderColor: "#ddd",
     borderRadius: 10,
     paddingHorizontal: 10,
     paddingVertical: 8,
-    backgroundColor: COLORS.BACKGROUND,
+    backgroundColor: "#F9FAFB",
   },
   inputError: {
-    borderColor: COLORS.ERROR,
+    borderColor: "#E74C3C",
   },
   uploadBtn: {
     borderWidth: 1,
-    borderColor: COLORS.BORDER,
+    borderColor: "#ddd",
     borderRadius: 10,
     paddingHorizontal: 10,
     paddingVertical: 10,
-    backgroundColor: COLORS.BACKGROUND,
+    backgroundColor: "#F9FAFB",
     alignItems: "flex-start",
   },
   uploadBtnText: {
-    color: COLORS.TEXT_PRIMARY,
+    color: "#333",
     fontSize: 14,
   },
   viewBtn: {
     marginTop: 8,
     borderWidth: 1,
-    borderColor: COLORS.PRIMARY,
+    borderColor: "#0a7ea4",
     borderRadius: 10,
     paddingHorizontal: 10,
     paddingVertical: 8,
-    backgroundColor: COLORS.BLUE_LIGHT,
+    backgroundColor: "#E6F7ED",
     alignItems: "center",
     width: 120,
   },
   viewBtnText: {
-    color: COLORS.PRIMARY,
+    color: "#0a7ea4",
     fontWeight: "700",
   },
   bedPickerRow: {
@@ -2027,40 +2146,40 @@ const styles = StyleSheet.create({
   },
   bedBtn: {
     borderWidth: 1,
-    borderColor: COLORS.BORDER,
+    borderColor: "#ddd",
     borderRadius: 10,
     paddingHorizontal: 12,
     paddingVertical: 6,
-    backgroundColor: COLORS.WHITE,
+    backgroundColor: "#fff",
   },
   bedBtnActive: {
-    backgroundColor: COLORS.PRIMARY,
-    borderColor: COLORS.PRIMARY,
+    backgroundColor: "#0a7ea4",
+    borderColor: "#0a7ea4",
   },
   bedBtnOccupied: {
-    backgroundColor: COLORS.BLUE_LIGHT,
-    borderColor: COLORS.DIVIDER,
+    backgroundColor: "#E6F0F7",
+    borderColor: "#9BBBD6",
   },
   bedBtnText: {
-    color: COLORS.TEXT_PRIMARY,
+    color: "#333",
     fontWeight: "600",
   },
   bedBtnTextActive: {
-    color: COLORS.WHITE,
+    color: "#fff",
   },
   bedBtnTextOccupied: {
-    color: COLORS.PRIMARY,
+    color: "#0a7ea4",
     fontWeight: "700",
   },
   addBtn: {
     marginTop: 12,
-    backgroundColor: COLORS.PRIMARY,
+    backgroundColor: "#0a7ea4",
     borderRadius: 10,
     paddingVertical: 10,
     alignItems: "center",
   },
   addBtnText: {
-    color: COLORS.WHITE,
+    color: "#fff",
     fontWeight: "700",
   },
   smallBtn: {
@@ -2068,13 +2187,13 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
     borderRadius: 6,
     borderWidth: 1,
-    borderColor: COLORS.PRIMARY,
-    backgroundColor: COLORS.PRIMARY,
+    borderColor: "#0a7ea4",
+    backgroundColor: "#0a7ea4",
     alignItems: "center",
     justifyContent: "center",
   },
   smallBtnText: {
-    color: COLORS.WHITE,
+    color: "#fff",
     fontSize: 12,
     fontWeight: "700",
   },
@@ -2087,9 +2206,9 @@ const styles = StyleSheet.create({
     zIndex: 1000,
   },
   zoomBtn: {
-    backgroundColor: COLORS.WHITE,
+    backgroundColor: "#FFFFFF",
     borderWidth: 1,
-    borderColor: COLORS.BORDER,
+    borderColor: "#ddd",
     borderRadius: 20,
     width: 36,
     height: 36,
@@ -2097,7 +2216,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   zoomBtnText: {
-    color: COLORS.TEXT_PRIMARY,
+    color: "#333",
     fontSize: 18,
     fontWeight: "700",
     lineHeight: 20,
@@ -2112,7 +2231,7 @@ const styles = StyleSheet.create({
   },
   modalStatLabel: {
     fontSize: 12,
-    color: COLORS.TEXT_SECONDARY,
+    color: "#555",
   },
   modalStatValue: {
     fontSize: 20,
@@ -2125,12 +2244,12 @@ const styles = StyleSheet.create({
   modalSectionTitle: {
     fontSize: 14,
     fontWeight: "700",
-    color: COLORS.TEXT_PRIMARY,
+    color: "#111",
   },
   currentTenantsBox: {
     borderWidth: 0,
     padding: 0,
-    backgroundColor: COLORS.BACKGROUND,
+    backgroundColor: "#F9FAFB",
     marginBottom: 12,
     gap: 8,
   },
@@ -2138,9 +2257,9 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "flex-start",
     padding: 10,
-    backgroundColor: COLORS.WHITE,
+    backgroundColor: "#FFFFFF",
     borderWidth: 1,
-    borderColor: COLORS.BORDER,
+    borderColor: "#eee",
     borderRadius: 10,
     marginHorizontal: 6,
     shadowColor: "#000",
@@ -2152,9 +2271,9 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "flex-start",
     padding: 10,
-    backgroundColor: COLORS.WHITE,
+    backgroundColor: "#FFFFFF",
     borderWidth: 1,
-    borderColor: COLORS.BORDER,
+    borderColor: "#eee",
     borderRadius: 10,
     marginHorizontal: 6,
     marginBottom: 0,
@@ -2171,19 +2290,19 @@ const styles = StyleSheet.create({
   },
   tenantName: {
     fontWeight: "600",
-    color: COLORS.TEXT_PRIMARY,
+    color: "#111",
   },
   tenantMeta: {
     fontSize: 12,
-    color: COLORS.TEXT_SECONDARY,
+    color: "#555",
   },
   tenantDelete: {
     fontSize: 16,
-    color: COLORS.ERROR,
+    color: "#E74C3C",
     paddingHorizontal: 8,
   },
   emptyTenants: {
-    color: COLORS.TEXT_LIGHT,
+    color: "#777",
     fontSize: 12,
   },
 });

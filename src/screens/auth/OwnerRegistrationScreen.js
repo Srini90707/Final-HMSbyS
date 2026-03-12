@@ -837,7 +837,8 @@ export default function OwnerRegistrationScreen() {
             }
 
             const response = await fetch(
-              "http://192.168.1.31:8000/api/register/owner/",
+              "http://192.168.1.20:8000/register/owner/",
+              
               {
                 method: "POST",
                 body: formData,
@@ -2620,10 +2621,10 @@ export default function OwnerRegistrationScreen() {
 
                           // COMMERCIAL → Sqft required
                           if (form.stayType === "commercial") {
-                            if (!form.sqft || form.sqft === "") {
-                              Alert.alert("Error", "Please enter square feet");
-                              return;
-                            }
+                            // // if (!form.sqft || form.sqft === "") {
+                            // //   Alert.alert("Error", "Please enter square feet");
+                            //   return;
+                            // }r
                           }
 
                           submit();

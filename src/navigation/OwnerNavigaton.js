@@ -10,7 +10,10 @@ import COLORS from "../theme/colors";
 
 const Tab = createBottomTabNavigator();
 
-export default function OwnerNavigation() {
+export default function OwnerNavigation({ route }) {
+
+  const email = route?.params?.email;
+
   return (
     <Tab.Navigator
       screenOptions={({ route }) => ({
@@ -29,9 +32,16 @@ export default function OwnerNavigation() {
         },
       })}
     >
-      <Tab.Screen name="Home" component={OwnerHomeScreen} />
+      <Tab.Screen
+        name="Home"
+        component={OwnerHomeScreen}
+        initialParams={{ email: email }}
+      />
+
       <Tab.Screen name="Payment" component={OwnerPaymentScreen} />
+
       <Tab.Screen name="Issues" component={OwnerIssuesScreen} />
+
       <Tab.Screen name="Profile" component={OwnerProfileScreen} />
     </Tab.Navigator>
   );

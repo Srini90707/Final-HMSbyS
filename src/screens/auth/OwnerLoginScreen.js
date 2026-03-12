@@ -1,5 +1,4 @@
 import { Ionicons } from "@expo/vector-icons";
-// import { useRouter } from "expo-router";
 import { useState } from "react";
 import {
   KeyboardAvoidingView,
@@ -12,17 +11,17 @@ import {
   View,
 } from "react-native";
 import COLORS from "../../theme/colors";
-
 const WHITE = COLORS.WHITE;
 const NAVY = COLORS.PRIMARY;
 const LIGHT_PURPLE = COLORS.PRIMARY_LIGHT;
 
 export default function OwnerLoginScreen({ navigation }) {
+
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [errors, setErrors] = useState({});
-  // const router = useRouter();
   const [showPassword, setShowPassword] = useState(false);
+
   const PRIMARY = LIGHT_PURPLE;
 
   const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -51,53 +50,61 @@ export default function OwnerLoginScreen({ navigation }) {
     navigation.navigate(screen);
   };
 
-  // ✅ LOGIN API FUNCTION
-  // const handleLogin = async () => {
-  //   if (!validate()) return;
+  // ✅ LOGIN FUNCTION
+  const handleLogin = async () => {
 
-  //   try {
-  //     const response = await fetch("http://192.168.1.19:8000/api/login/", {
-  //       method: "POST",
-  //       headers: {
-  //         "Content-Type": "application/json",
-  //       },
-  //       body: JSON.stringify({
-  //         email: email.trim(),
-  //         password: password.trim(),
-  //       }),
-  //     });
+    if (!validate()) return;
 
-  //     const data = await response.json();
+    try {
 
-  //     console.log("LOGIN RESPONSE:", data);
+      const response = await fetch("http://192.168.1.20:8000/owner/verify/", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          email: email.trim(),
+          password: password.trim(),
+        }),
+      });
 
-  //     if (response.ok) {
-  //       alert("Login Successful");
-  //       navigation.navigate("OwnerNavigation");
-  //     } else {
-  //       alert(data.error || "Login failed");
+      const data = await response.json();
 
-  //     }
-  //   } catch (error) {
-  //     console.log("LOGIN ERROR:", error);
-  //     alert("Server error");
+      console.log("LOGIN RESPONSE:", data);
 
-  //   }
-  // };
-  const handleLogin = () => {
-    navigation.navigate("OwnerNavigation");
+    if (response.ok) {
+
+  alert("Login Successful");
+
+  navigation.navigate("OwnerNavigation", {
+  email: email.trim(),
+});
+
+} else {
+  alert(data.error || "Login failed");
+}
+
+    } catch (error) {
+
+      console.log("LOGIN ERROR:", error);
+      alert("Server error");
+
+    }
   };
 
   return (
     <>
       <StatusBar barStyle="light-content" backgroundColor={NAVY} />
+
       <View style={styles.container}>
+
         <KeyboardAvoidingView
           behavior={Platform.OS === "ios" ? "padding" : "height"}
           style={styles.innerContainer}
         >
+
           <View style={styles.card}>
-            {/* Profile Icon */}
+
             <View style={styles.iconContainer}>
               <Ionicons
                 name="person-circle-outline"
@@ -111,9 +118,10 @@ export default function OwnerLoginScreen({ navigation }) {
               Access your property management dashboard
             </Text>
 
-            {/* Email */}
+            {/* EMAIL */}
             <View style={styles.inputContainer}>
               <Ionicons name="mail-outline" size={20} color={PRIMARY} />
+
               <TextInput
                 placeholder="Email Address"
                 placeholderTextColor="#8A8F98"
@@ -124,9 +132,10 @@ export default function OwnerLoginScreen({ navigation }) {
                 autoCapitalize="none"
               />
             </View>
+
             {errors.email && <Text style={styles.error}>{errors.email}</Text>}
 
-            {/* Password */}
+            {/* PASSWORD */}
             <View style={styles.inputContainer}>
               <Ionicons name="lock-closed-outline" size={20} color={PRIMARY} />
 
@@ -139,7 +148,9 @@ export default function OwnerLoginScreen({ navigation }) {
                 onChangeText={(t) => setPassword(sanitize(t))}
               />
 
-              <TouchableOpacity onPress={() => setShowPassword(!showPassword)}>
+              <TouchableOpacity
+                onPress={() => setShowPassword(!showPassword)}
+              >
                 <Ionicons
                   name={showPassword ? "eye-outline" : "eye-off-outline"}
                   size={22}
@@ -147,11 +158,12 @@ export default function OwnerLoginScreen({ navigation }) {
                 />
               </TouchableOpacity>
             </View>
+
             {errors.password && (
               <Text style={styles.error}>{errors.password}</Text>
             )}
 
-            {/* Login Button */}
+            {/* LOGIN BUTTON */}
             <TouchableOpacity
               style={[styles.button, !isValid && styles.buttonDisabled]}
               disabled={!isValid}
@@ -160,7 +172,7 @@ export default function OwnerLoginScreen({ navigation }) {
               <Text style={styles.buttonText}>Login</Text>
             </TouchableOpacity>
 
-            {/* Forgot Password */}
+            {/* FORGOT PASSWORD */}
             <TouchableOpacity
               style={styles.forgotContainer}
               onPress={() => navigateTo("ForgotPasswordScreen")}
@@ -170,18 +182,24 @@ export default function OwnerLoginScreen({ navigation }) {
               </Text>
             </TouchableOpacity>
 
-            {/* Register */}
+            {/* REGISTER */}
             <View style={styles.bottomRow}>
-              <Text style={styles.bottomText}>Don't have an account?</Text>
+              <Text style={styles.bottomText}>
+                Don't have an account?
+              </Text>
 
               <TouchableOpacity
-                onPress={() => navigation.navigate("OwnerRegistrationScreen")}
+                onPress={() =>
+                  navigation.navigate("OwnerRegistrationScreen")
+                }
               >
                 <Text style={[styles.registerText, { color: PRIMARY }]}>
                   Register
                 </Text>
               </TouchableOpacity>
+
             </View>
+
           </View>
         </KeyboardAvoidingView>
       </View>
